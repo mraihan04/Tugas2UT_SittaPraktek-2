@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SITTA - Tracking Pengiriman</title>
+    <link rel="stylesheet" href="./CSS/style.css">
+</head>
+<body>
+
+<aside>
+    <div class="sidebar-logo">
+        <div class="logo">SITTA</div>
+    </div>
+    <nav>
+        <a href="index.html">Dashboard</a>
+        <a href="stock.html">Informasi Bahan Ajar</a>
+        <a class="active">Tracking Pengiriman</a>
+        <a>Laporan</a>
+        <a>Histori Transaksi Bahan Ajar</a>
+        <a class="keluar">Keluar</a>
+    </nav>
+</aside>
+
+<div class="main" id="app" v-cloak>
+    <header>
+        <div class="header-title">Tracking Pengiriman</div>
+    </header>
+
+    <div class="page-content">
+
+        <!-- ── Notif sukses ── -->
+        <div class="notif-sukses" v-if="notifSukses">
+            ✅ DO <strong>{{ notifSukses }}</strong> berhasil ditambahkan!
+        </div>
+
+        <!-- ── Form Input DO Baru ── -->
+        <div class="form-do" v-if="showFormDO">
+            <h4>
+                Input Delivery Order Baru
+                <button class="btn-batal" @click="showFormDO = false; errorsForm = {}">Tutup</button>
+            </h4>
+            <div class="form-grid">
+
+                <div class="form-field">
+                    <label>Nomor DO (otomatis)</label>
+                    <input :value="nextNoDO" disabled>
+                </div>
+
+                <div class="form-field">
+                    <label>NIM *</label>
+                    <input v-model.trim="formDO.nim" :class="{err: errorsForm.nim}"
+                        placeholder="mis. 123456789">
+                    <span class="err-msg" v-if="errorsForm.nim">{{ errorsForm.nim }}</span>
+                </div>
+
+                <div class="form-field">
+                    <label>Nama Penerima *</label>
+                    <input v-model.trim="formDO.nama" :class="{err: errorsForm.nama}"
+                        placeholder="Nama lengkap">
+                    <span class="err-msg" v-if="errorsForm.nama">{{ errorsForm.nama }}</span>
+                </div>
+
+                <div class="form-field">
+                    <label>Ekspedisi *</label>
+                    <select v-model="formDO.ekspedisi" :class="{err: errorsForm.ekspedisi}">
+                        <option value="">-- Pilih --</option>
+                        <option v-for="e in pengirimanList" :key="e.kode" :value="e.nama">
+                            {{ e.nama }}
+                        </option>
+                    </select>
+                    <span class="err-msg" v-if="errorsForm.ekspedisi">{{ errorsForm.ekspedisi }}</span>
+                </div>
+
+                <div class="form-field">
+                    <label>Tanggal Kirim *</label>
+                    <input type="date" v-model="formDO.tanggalKirim"
+                        :class="{err: errorsForm.tanggalKirim}">
+                    <span class="err-msg" v-if="errorsForm.tanggalKirim">{{ errorsForm.tanggalKirim }}</span>
+                </div>
+
+                <div class="form-field" style="grid-column: span 2">
+                    <label>Paket Bahan Ajar *</label>
+                    <select v-model="formDO.paketKode" :class="{err: errorsForm.paketKode}">
+                        <option value="">-- Pilih Paket --</option>
+                        <option v-for="p in paket" :key="p.kode" :value="p.kode">
+                            {{ p.kode }} – {{ p.nama }}
+                        </option>
+                    </select>
+                    <span class="err-msg" v-if="errorsForm.paketKode">{{ errorsForm.paketKode }}</span>
+    
+                    <div class="paket-detail" v-if="selectedPaket">
+                        <strong>Isi Paket:</strong> {{ selectedPaket.isi.join(', ') }}
+                    </div>
+                </div>
+
+                <div class="form-field">
+                    <label>Total Harga</label>
+                    <div class="harga-display" v-if="selectedPaket">
+                        Rp {{ formatRupiah(selectedPaket.harga) }}
+                    </div>
+                    <div class="harga-display" v-else
+                        style="color:#979797; font-size:14px; font-weight:500">
+                        Pilih paket dulu
+                    </div>
+                </div>
+
+            </div>
+            <div class="form-actions">
+                <button class="btn-simpan" @click="simpanDO">Simpan DO</button>
+                <button class="btn-batal"  @click="showFormDO = false; errorsForm = {}">Batal</button>
+            </div>
+        </div>
+
+        <div class="section-top">
+            <div class="page-section-header" style="margin-bottom:0">
+                <h3>Daftar Delivery Order</h3>
+                <p>{{ trackingList.length }} DO tercatat</p>
+            </div>
+            <button class="btn-toggle-form" @click="bukaTambahDO" v-if="!showFormDO">
+                Input DO Baru
+            </button>
+        </div>
+
+        <div class="table-wrapper">
+            <table v-if="trackingList.length">
+                <thead>
+                    <tr>
+                        <th>No. DO</th>
+                        <th>NIM</th>
+                        <th>Nama</th>
+                        <th>Ekspedisi</th>
+                        <th>Paket</th>
+                        <th>Tgl Kirim</th>
+                        <th>Total</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr v-for="item in trackingList"
+                        :key="item.nomorDO"
+                        :class="{aktif: selectedDO && selectedDO.nomorDO === item.nomorDO}"
+                        @click="pilihDO(item)"
+                        style="cursor:pointer">
+                        <td class="td-no">{{ item.nomorDO }}</td>
+                        <td>{{ item.nim }}</td>
+                        <td><strong>{{ item.nama }}</strong></td>
+                        <td>{{ item.ekspedisi }}</td>
+                        <td>{{ item.paketKode }}</td>
+                        <td>{{ item.tanggalKirim }}</td>
+                        <td>Rp {{ formatRupiah(item.total) }}</td>
+                        <td>
+                            <span class="badge" :class="badgeStatus(item.status)">
+                                {{ item.status }}
+                            </span>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+            <div class="kosong-info" v-else>Belum ada data DO.</div>
+        </div>
+
+        <div class="search">
+            <label>Lacak No. DO</label>
+            <input v-model.trim="queryLacak" @keydown.enter="lacak"
+                placeholder="mis. DO2025-001">
+            <button class="btn-action" @click="lacak">Lacak</button>
+        </div>
+
+        <div v-if="selectedDO">
+
+            <div class="tracking-card">
+                <div class="trk-header">
+                    <div class="trk-nama">{{ selectedDO.nama.toUpperCase() }}</div>
+                    <div class="trk-tanggal">{{ selectedDO.tanggalKirim }}</div>
+                </div>
+                <div class="trk-info-atas">
+                    <div class="trk-row">
+                        <span class="trk-label">Nomor DO</span>
+                        <span class="trk-sep">:</span>
+                        <span>{{ selectedDO.nomorDO }}</span>
+                    </div>
+                    <div class="trk-row">
+                        <span class="trk-label">NIM</span>
+                        <span class="trk-sep">:</span>
+                        <span>{{ selectedDO.nim }}</span>
+                    </div>
+                    <div class="trk-row">
+                        <span class="trk-label">Status</span>
+                        <span class="trk-sep">:</span>
+                        <span>
+                            <span class="badge" :class="badgeStatus(selectedDO.status)">
+                                {{ selectedDO.status }}
+                            </span>
+                        </span>
+                    </div>
+                </div>
+                <hr class="trk-divider">
+                <div class="trk-info-bawah">
+                    <div class="trk-row">
+                        <span class="trk-label">Ekspedisi</span>
+                        <span class="trk-sep">:</span>
+                        <span>{{ selectedDO.ekspedisi }}</span>
+                    </div>
+                    <div class="trk-row">
+                        <span class="trk-label">Paket</span>
+                        <span class="trk-sep">:</span>
+                        <span>{{ selectedDO.paketKode }}</span>
+                    </div>
+                    <div class="trk-row">
+                        <span class="trk-label">Total Bayar</span>
+                        <span class="trk-sep">:</span>
+                        <span>Rp {{ formatRupiah(selectedDO.total) }}</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="tracking-card">
+                <div class="journey-title">Perjalanan Paket</div>
+                <div class="journey-list">
+                    <div v-for="(item, idx) in perjalananReversed"
+                        :key="idx"
+                        class="journey-item"
+                        :class="{latest: idx === 0}">
+                        <div class="journey-dot"></div>
+                        <div class="journey-ket">{{ item.keterangan }}</div>
+                        <div class="journey-waktu">
+                            <span>{{ item.waktu.split(' ')[0] }}</span>
+                            <span>{{ item.waktu.split(' ')[1] }}</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+        <div class="tracking-kosong" v-if="lacakTidakDitemukan">
+            <p>Nomor DO <strong>{{ queryLacak }}</strong> tidak ditemukan.</p>
+        </div>
+
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/vue@2/dist/vue.js"></script>
+
+<script>
+    var _bahanAjarData = null;
+    var _OriginalVue   = Vue;
+    Vue = function(options) {
+        _bahanAjarData = (typeof options.data === 'function')
+            ? options.data()
+            : options.data;
+        return {};
+    };
+    Vue.set      = _OriginalVue.set;
+    Vue.delete   = _OriginalVue.delete;
+    Vue.nextTick = _OriginalVue.nextTick;
+</script>
+
+<script src="./JS/dataBahanAjar.js"></script>
+
+<script>
+    Vue = _OriginalVue;
+</script>
+
+<script src="./JS/tracking-app.js"></script>
+</body>
+</html>
